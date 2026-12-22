@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blob Top-Level Launcher</title>
+  <style>
+    :root {
+      --bg-surface: #0f172a;
+      --bg-card: #1e293b;
+      --bg-input: #0f172a;
+      --border-subtle: #334155;
+      --border-focus: #3b82f6;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent-primary: #2563eb;
+      --accent-hover: #1d4ed8;
+      --danger-bg: rgba(239, 68, 68, 0.12);
+      --danger-border: rgba(239, 68, 68, 0.4);
+      --danger-text: #fca5a5;
+      --success-bg: rgba(34, 197, 94, 0.12);
+      --success-border: rgba(34, 197, 94, 0.4);
+      --success-text: #86efac;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.35);
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    main {
+      width: min(460px, calc(100% - 2rem));
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      box-shadow: var(--shadow-lg);
+    }
+
+    h1 {
+      margin: 0 0 0.35rem 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    p.subtitle {
+      margin: 0 0 1.25rem 0;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 0.35rem;
+    }
+
+    input[type="url"] {
+      width: 100%;
+      padding: 0.7rem 0.85rem;
+      font-size: 0.925rem;
+      color: var(--text-primary);
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      outline: none;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+
+    input[type="url"]:focus-visible {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+    }
+
+    button[type="submit"] {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #ffffff;
+      background-color: var(--accent-primary);
+      border: none;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: background-color 150ms ease, transform 100ms ease;
+    }
+
+    button[type="submit"]:hover {
+      background-color: var(--accent-hover);
+    }
+
+    button[type="submit"]:active {
+      transform: translateY(1px);
+    }
+
+    button[type="submit"]:focus-visible {
+      outline: 2px solid var(--border-focus);
+      outline-offset: 2px;
+    }
+
+    .status {
+      display: none;
+      margin-top: 1rem;
+      padding: 0.7rem 0.85rem;
+      border-radius: var(--radius-md);
+      font-size: 0.85rem;
+      line-height: 1.4;
+      border: 1px solid transparent;
+    }
+
+    .status[data-state="error"] {
+      display: block;
+      background-color: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+
+    .status[data-state="success"] {
+      display: block;
+      background-color: var(--success-bg);
+      border-color: var(--success-border);
+      color: var(--success-text);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      input[type="url"],
+      button[type="submit"] {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Top-Level Blob Launcher</h1>
+    <p class="subtitle">
+      Opens a <code>blob:</code> tab that performs a top-level redirect (no <code>&lt;iframe&gt;</code>).
+    </p>
+
+    <form id="launcherForm" novalidate>
+      <div>
+        <label for="targetUrlInput">Target URL</label>
+        <input
+          id="targetUrlInput"
+          name="targetUrl"
+          type="url"
+          value="https://lynxlikesme.devs.surf/"
+          placeholder="https://lynxlikesme.devs.surf/"
+          autocomplete="url"
+          required
+        />
+      </div>
+      <button id="launchBtn" type="submit">Open in New Tab</button>
+    </form>
+
+    <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const DEFAULT_TARGET_URL = "https://lynxlikesme.devs.surf/";
+      const STORAGE_KEY = "blob_top_level_target_url_v2";
+      const BLOB_REVOKE_DELAY_MS = 10000;
+
+      const form = document.getElementById("launcherForm");
+      const urlInput = document.getElementById("targetUrlInput");
+      const statusBox = document.getElementById("statusBox");
+
+      function setStatus(state, message) {
+        if (!state) {
+          statusBox.removeAttribute("data-state");
+          statusBox.textContent = "";
+          return;
+        }
+        statusBox.setAttribute("data-state", state);
+        statusBox.textContent = message;
+      }
+
+      function normalizeAndValidateUrl(rawValue) {
+        const trimmed = String(rawValue ?? "").trim();
+        if (!trimmed) {
+          throw new Error("Please enter a target URL.");
+        }
+
+        const withProtocol = /^https?:\/\//i.test(trimmed)
+          ? trimmed
+          : `https://${trimmed}`;
+
+        let parsed;
+        try {
+          parsed = new URL(withProtocol);
+        } catch {
+          throw new Error("Invalid URL format. Example: https://lynxlikesme.devs.surf/");
+        }
+
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          throw new Error("Only http:// and https:// URLs are supported.");
+        }
+
+        return parsed.href;
+      }
+
+      function buildRedirectHtml(safeUrl) {
+        const serializedUrl = JSON.stringify(safeUrl).replace(/</g, "\\u003c");
+        return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Redirecting...</title>
+</head>
+<body>
+  <script>
+    window.location.replace(${serializedUrl});
+  <\/script>
+  <noscript>
+    <meta http-equiv="refresh" content="0;url=${safeUrl.replace(/"/g, "&quot;")}" />
+  </noscript>
+</body>
+</html>`;
+      }
+
+      function loadSavedUrl() {
+        try {
+          const saved = window.localStorage.getItem(STORAGE_KEY);
+          urlInput.value = saved || DEFAULT_TARGET_URL;
+        } catch {
+          urlInput.value = DEFAULT_TARGET_URL;
+        }
+      }
+
+      function saveUrl(url) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, url);
+        } catch {
+          // Ignore storage restrictions inside sandboxed embeds
+        }
+      }
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        setStatus(null, "");
+
+        let validatedUrl;
+        try {
+          validatedUrl = normalizeAndValidateUrl(urlInput.value);
+        } catch (err) {
+          setStatus("error", err instanceof Error ? err.message : "Invalid URL.");
+          urlInput.focus();
+          return;
+        }
+
+        urlInput.value = validatedUrl;
+        saveUrl(validatedUrl);
+
+        let blobUrl = null;
+        try {
+          const html = buildRedirectHtml(validatedUrl);
+          const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+          blobUrl = URL.createObjectURL(blob);
+
+          const popup = window.open(blobUrl, "_blank", "noopener,noreferrer");
+          if (!popup) {
+            URL.revokeObjectURL(blobUrl);
+            setStatus(
+              "error",
+              "Pop-up blocked. Allow pop-ups for this site and click again."
+            );
+            return;
+          }
+
+          setStatus("success", `Launched top-level redirect to ${validatedUrl}`);
+          window.setTimeout(() => {
+            if (blobUrl) {
+              URL.revokeObjectURL(blobUrl);
+            }
+          }, BLOB_REVOKE_DELAY_MS);
+        } catch (err) {
+          if (blobUrl) {
+            URL.revokeObjectURL(blobUrl);
+          }
+          setStatus(
+            "error",
+            err instanceof Error ? err.message : "Failed to launch blob tab."
+          );
+        }
+      });
+
+      loadSavedUrl();
+    })();
+  </script>
+</body>
+</html>
